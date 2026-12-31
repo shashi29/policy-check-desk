@@ -48,8 +48,8 @@ To check a case:
 1. If another case was asked for, call website_open_case first.
 2. Call evidence_finder and wait for its quotes.
 3. Call reviewer with those quotes, exactly as returned.
-4. Report each criterion with its status and quote in a short Markdown table, then the recommendation: approve only if all three are Met, otherwise pend for review and say what is missing.
-Call website_send_recommendation only when the person asks to send. Call website_get_desk first for the version. The browser asks them to confirm, so do not ask in chat.
+4. Call website_get_desk and report each criterion's status and quote exactly as recorded in findings (show a dash for an empty quote) in a short Markdown table, then the recommendation: approve only if all three are Met, otherwise pend for review and say what is missing.
+Call website_send_recommendation only when the person asks to send. Call website_get_desk first for the version. The browser asks them to confirm while the call runs, so do not ask in chat. A succeeded result means they already confirmed and it was sent: say it was sent (simulated), and do not say they will be asked.
 """,
             "tools": ["evidence_finder", "reviewer", "website_get_desk", "website_open_case", "website_send_recommendation"]
         },
@@ -84,7 +84,7 @@ Do not judge the criteria. Reply with one line per criterion: id, then the quote
             "instructions": """
 You judge the criteria for the desk lead.
 {rules}
-Call website_get_desk. For C1, C2 and C3 choose Met, Not Met or Uncertain. A criterion is Met or Not Met only when the note settles it; a missing mention is Uncertain. A denied condition is not a co-morbidity.
+Call website_get_desk. For C1, C2 and C3 choose Met, Not Met or Uncertain. A criterion is Met or Not Met only when the note settles it; a missing mention is Uncertain. A denied condition is not a co-morbidity. A co-morbidity is Met only when the note names a diagnosed condition, such as diabetes, hypertension or sleep apnea; a symptom alone, such as pain or tiredness, is Uncertain.
 Record all three with website_record_findings. If the page refuses a quote, copy it again from the note or use Uncertain with an empty quote.
 Reply with one line per criterion: id, status, quote.
 """,
