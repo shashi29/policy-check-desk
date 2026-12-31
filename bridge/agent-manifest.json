@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "policy_check"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
