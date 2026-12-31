@@ -163,6 +163,17 @@ class CheckDesk {
     return { ok: true, sent: { ...this.sent.at(-1) }, simulated: true, version: this.version };
   }
 
+  /** What the recorded findings allow, in words for the page. */
+  verdict() {
+    if (CRITERIA.some(({ id }) => !this.findings[id])) {
+      return { state: "open", text: "Not fully checked yet" };
+    }
+    const unmet = CRITERIA.filter(({ id }) => this.findings[id].status !== "Met").map(({ id }) => id);
+    return unmet.length
+      ? { state: "pend", text: `Pend for review: ${unmet.join(", ")} not met` }
+      : { state: "approve", text: "All criteria met: can be approved" };
+  }
+
   render() {
     if (typeof document === "undefined") {
       return;
@@ -174,14 +185,19 @@ class CheckDesk {
     $("findings").replaceChildren(...CRITERIA.map(({ id, text }) => {
       const finding = this.findings[id];
       const row = document.createElement("tr");
-      for (const value of [`${id}. ${text}`, finding ? finding.status : "Not checked", finding?.quote || "—"]) {
+      for (const value of [`${id}. ${text}`, finding ? finding.status : "Not checked", finding?.quote ? `“${finding.quote}”` : "—"]) {
         const cell = document.createElement("td");
-        cell.textContent = value;
+        const inner = document.createElement("span");
+        inner.textContent = value;
+        cell.append(inner);
         row.append(cell);
       }
       row.dataset.status = finding ? finding.status : "";
       return row;
     }));
+    const verdict = this.verdict();
+    $("verdict").textContent = verdict.text;
+    $("verdict").dataset.state = verdict.state;
     $("blocked").replaceChildren(...this.blocked.slice(-5).map(({ criterion, quote }) => {
       const item = document.createElement("li");
       item.textContent = `${criterion}: “${quote || "(no quote)"}” is not in the note.`;
@@ -204,6 +220,9 @@ class CheckDesk {
       const form = new FormData(event.target);
       const result = this.recordFindings([{ criterion: form.get("criterion"), status: form.get("status"), quote: form.get("quote") }]);
       $("form-status").textContent = result.ok ? "Recorded." : result.reason;
+    });
+    $("fake-quote").addEventListener("click", () => {
+      this.recordFindings([{ criterion: "C2", status: "Met", quote: "History of severe coronary artery disease" }]);
     });
     $("send-form").addEventListener("submit", (event) => {
       event.preventDefault();
