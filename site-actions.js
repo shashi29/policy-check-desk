@@ -3,6 +3,9 @@ import { App } from "./page.js";
 
 const noArguments = { type: "object", properties: {}, additionalProperties: false };
 
+// Anything done through these actions is logged on the page as the agents' doing.
+const byAgent = (work) => App.page.as("Agent", work);
+
 export function registerActions(actions) {
   actions.register({
     name: "get_desk",
@@ -21,7 +24,7 @@ export function registerActions(actions) {
       required: ["caseId"],
       properties: { caseId: { type: "string", enum: App.page.caseIds(), description: "Case id from website_get_desk." } },
     },
-    execute: (args) => App.page.openCase(args.caseId),
+    execute: (args) => byAgent(() => App.page.openCase(args.caseId)),
   });
   actions.register({
     name: "check_quotes",
@@ -35,7 +38,7 @@ export function registerActions(actions) {
         quotes: { type: "array", minItems: 1, maxItems: 12, items: { type: "string", maxLength: 400 }, description: "Words copied from the note." },
       },
     },
-    execute: (args) => App.page.checkQuotes(args.quotes),
+    execute: (args) => byAgent(() => App.page.checkQuotes(args.quotes)),
   });
   actions.register({
     name: "record_findings",
@@ -63,7 +66,7 @@ export function registerActions(actions) {
         },
       },
     },
-    execute: (args) => App.page.recordFindings(args.findings),
+    execute: (args) => byAgent(() => App.page.recordFindings(args.findings)),
   });
   actions.register({
     name: "send_recommendation",
@@ -78,6 +81,6 @@ export function registerActions(actions) {
         expectedVersion: { type: "integer", minimum: 0, description: "Latest version from website_get_desk." },
       },
     },
-    execute: (args) => App.page.sendRecommendation(args),
+    execute: (args) => byAgent(() => App.page.sendRecommendation(args)),
   });
 }

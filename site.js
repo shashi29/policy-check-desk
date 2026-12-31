@@ -220,6 +220,9 @@ export class AssistantMount {
         "Case": check.caseId,
         "Recommendation": check.recommendation,
         "Criteria not met": check.unmet.join(", ") || "none",
+        // The evidence, so the visitor does not approve blind.
+        ...Object.fromEntries(App.page.getState().findings.map(({ criterion, status, quote }) =>
+          [criterion, quote ? `${status}: “${quote}”` : status])),
       };
     }
     return {};

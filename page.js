@@ -46,6 +46,26 @@ const CASES = [
   },
 ];
 
+// Short names for the checklist. The full wording stays in CRITERIA.
+const SHORT = { C1: "BMI of 35 or more", C2: "Obesity-related illness", C3: "Earlier treatment failed" };
+
+// Hand-written, so a visitor without a key can see a finished review.
+const SAMPLES = {
+  "case-101": [["Met", "BMI 43.3"], ["Met", "Type 2 diabetes diagnosed four years ago"], ["Met", "Completed a twelve month supervised diet and exercise program in 2025 and regained the weight lost."]],
+  "case-102": [["Met", "BMI 41"], ["Met", "Hypertension, on lisinopril."], ["Not Met", "has not started one"]],
+  "case-103": [["Met", "Height 70 in, weight 265 lb."], ["Not Met", "Denies diabetes, denies hypertension, sleep study negative for apnea."], ["Met", "each followed by regain."]],
+  "case-104": [["Uncertain", ""], ["Uncertain", ""], ["Uncertain", ""]],
+};
+
+/** Where a quote sits in a note, ignoring case and spacing, or null. */
+export function findQuote(note, quote) {
+  const words = String(quote).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const pattern = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  const match = new RegExp(pattern, "i").exec(note);
+  return match ? [match.index, match.index + match[0].length] : null;
+}
+
 const STATUSES = ["Met", "Not Met", "Uncertain"];
 const RECOMMENDATIONS = ["approve", "pend_for_review"];
 
@@ -58,6 +78,24 @@ class CheckDesk {
     this.version = 1;
     this.sent = [];
     this.blocked = [];
+    this.sample = false;
+    this.log = [];
+    this.actor = "You";
+  }
+
+  note(text, refused = false) {
+    this.log = [...this.log, { actor: this.actor, text, refused }].slice(-30);
+  }
+
+  /** Label what happens inside `work` as done by `actor`. */
+  as(actor, work) {
+    const previous = this.actor;
+    this.actor = actor;
+    try {
+      return work();
+    } finally {
+      this.actor = previous;
+    }
   }
 
   caseIds() {
@@ -87,7 +125,9 @@ class CheckDesk {
       this.caseId = caseId;
       this.findings = {};
       this.blocked = [];
+      this.sample = false;
       this.version += 1;
+      this.note(`Opened ${caseId}.`);
     }
     this.render();
     return { ok: true, ...this.getState() };
@@ -101,7 +141,11 @@ class CheckDesk {
   }
 
   checkQuotes(quotes) {
-    return { caseId: this.caseId, results: quotes.map((quote) => ({ quote, inNote: this.inNote(quote) })) };
+    const results = quotes.map((quote) => ({ quote, inNote: this.inNote(quote) }));
+    const found = results.filter((item) => item.inNote).length;
+    this.note(`Checked ${results.length} quotes: ${found} found in the note.`, found < results.length);
+    this.render();
+    return { caseId: this.caseId, results };
   }
 
   /** Records findings only if every one of them passes. */
@@ -121,13 +165,16 @@ class CheckDesk {
       }
     }
     if (problems.length) {
+      this.note(`Code refused: ${problems.join(" ")}`, true);
       this.render();
       return { ok: false, reason: problems.join(" "), field: "findings" };
     }
     for (const { criterion, status, quote = "" } of findings) {
       this.findings[criterion] = { status, quote };
     }
+    this.sample = false;
     this.version += 1;
+    this.note(`Recorded ${findings.map(({ criterion, status }) => `${criterion} ${status}`).join(", ")}.`);
     this.render();
     return { ok: true, findings: this.getState().findings, version: this.version };
   }
@@ -155,8 +202,11 @@ class CheckDesk {
   sendRecommendation(args) {
     const check = this.checkRecommendation(args);
     if (!check.ok) {
+      this.note(`Send refused: ${check.reason}`, true);
+      this.render();
       return check;
     }
+    this.note(`Sent ${check.recommendation.replaceAll("_", " ")} for ${check.caseId} after confirmation (simulated).`);
     this.sent.push({ caseId: check.caseId, recommendation: check.recommendation });
     this.version += 1;
     this.render();
@@ -174,66 +224,143 @@ class CheckDesk {
       : { state: "approve", text: "All criteria met: can be approved" };
   }
 
+  showSample() {
+    this.as("Sample", () => this.recordFindings(SAMPLES[this.caseId].map(([status, quote], i) => ({ criterion: CRITERIA[i].id, status, quote }))));
+    this.blocked = [];
+    this.sample = true;
+    this.render();
+  }
+
+  renderNote() {
+    const note = this.current().note;
+    const marks = CRITERIA
+      .map(({ id }) => ({ id, range: findQuote(note, this.findings[id]?.quote || "") }))
+      .filter((mark) => mark.range);
+    // Cut the note wherever any highlight starts or ends, so overlaps stay readable.
+    const cuts = [...new Set([0, note.length, ...marks.flatMap((mark) => mark.range)])].sort((a, b) => a - b);
+    const parts = cuts.slice(0, -1).map((from, i) => {
+      const to = cuts[i + 1];
+      const ids = marks.filter(({ range }) => range[0] <= from && range[1] >= to).map(({ id }) => id);
+      if (!ids.length) return document.createTextNode(note.slice(from, to));
+      const mark = document.createElement("mark");
+      mark.textContent = note.slice(from, to);
+      mark.dataset.c = ids[0];
+      mark.dataset.all = ids.join(" ");
+      mark.title = ids.map((id) => `${id}: ${SHORT[id]}`).join(", ");
+      if (marks.find(({ id }) => id === ids.at(-1)).range[1] === to) mark.dataset.tag = ids.join(" ");
+      return mark;
+    });
+    // Screen readers do not announce <mark>, so say which criterion each passage supports.
+    const spoken = parts.flatMap((part) => {
+      if (!part.dataset?.tag) return [part];
+      const label = document.createElement("span");
+      label.className = "visually-hidden";
+      label.textContent = ` (evidence for ${part.dataset.tag}) `;
+      return [part, label];
+    });
+    document.getElementById("note").replaceChildren(...spoken);
+  }
+
   render() {
     if (typeof document === "undefined") {
       return;
     }
     const $ = (id) => document.getElementById(id);
-    const note = this.current().note;
-    $("case-select").value = this.caseId;
-    $("note").textContent = note;
+    const make = (tag, className, text) => {
+      const element = document.createElement(tag);
+      element.className = className;
+      element.textContent = text;
+      return element;
+    };
+    for (const button of $("cases").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.case === this.caseId));
+    }
+    $("note-title").textContent = this.current().label.replace(": ", " · ");
+    this.renderNote();
     $("findings").replaceChildren(...CRITERIA.map(({ id, text }) => {
       const finding = this.findings[id];
-      const row = document.createElement("tr");
-      for (const value of [`${id}. ${text}`, finding ? finding.status : "Not checked", finding?.quote ? `“${finding.quote}”` : "—"]) {
-        const cell = document.createElement("td");
-        const inner = document.createElement("span");
-        inner.textContent = value;
-        cell.append(inner);
-        row.append(cell);
-      }
+      const row = document.createElement("li");
+      row.dataset.c = id;
       row.dataset.status = finding ? finding.status : "";
+      const body = make("div", "body", "");
+      body.append(make("strong", "", SHORT[id]));
+      body.title = text;
+      const detail = !finding ? "Waiting for a finding"
+        : finding.quote ? `“${finding.quote}”` : "The note does not settle this.";
+      body.append(make("span", "quote", detail));
+      row.append(make("span", "tag", id), body, make("span", "status", finding ? finding.status : "Not checked"));
+      row.tabIndex = 0;
+      for (const type of ["mouseenter", "focus"]) row.addEventListener(type, () => { $("note").dataset.focus = id; });
+      for (const type of ["mouseleave", "blur"]) row.addEventListener(type, () => { delete $("note").dataset.focus; });
       return row;
     }));
     const verdict = this.verdict();
     $("verdict").textContent = verdict.text;
-    $("verdict").dataset.state = verdict.state;
-    $("blocked").replaceChildren(...this.blocked.slice(-5).map(({ criterion, quote }) => {
+    $("stamp").textContent = { open: "Unreviewed", pend: "Pend for review", approve: "Approvable" }[verdict.state];
+    $("decision").dataset.state = verdict.state;
+    const send = $("send");
+    send.disabled = verdict.state === "open";
+    send.textContent = verdict.state === "approve" ? "Send approval" : "Send for review";
+    $("sample-note").hidden = !this.sample;
+    $("blocked").replaceChildren(...this.blocked.slice(-3).map(({ criterion, quote }) => {
       const item = document.createElement("li");
-      item.textContent = `${criterion}: “${quote || "(no quote)"}” is not in the note.`;
+      item.append(make("s", "", quote || "(no quote)"), ` is not in the note, so ${criterion} was not recorded.`);
       return item;
     }));
     $("blocked-panel").hidden = this.blocked.length === 0;
+    $("activity").replaceChildren(...this.log.map(({ actor, text, refused }) => {
+      const item = make("li", refused ? "refused" : "", "");
+      item.append(make("b", "", actor), make("span", "", text));
+      return item;
+    }));
+    $("activity-empty").hidden = this.log.length > 0;
+    $("activity").scrollTop = $("activity").scrollHeight;
     $("sent").textContent = this.sent.length
-      ? this.sent.map((item) => `${item.caseId}: ${item.recommendation}`).join("; ")
-      : "Nothing sent yet.";
+      ? "Sent (simulated): " + this.sent.map((item) => `${item.caseId} ${item.recommendation.replaceAll("_", " ")}`).join("; ")
+      : "";
   }
 
   /** Wire the page's own controls to the same methods the agents call. */
   mount() {
     const $ = (id) => document.getElementById(id);
     $("policy-source").href = POLICY.source;
-    $("case-select").replaceChildren(...CASES.map(({ id, label }) => new Option(label, id)));
-    $("case-select").addEventListener("change", (event) => this.openCase(event.target.value));
-    $("quote-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      const form = new FormData(event.target);
-      const result = this.recordFindings([{ criterion: form.get("criterion"), status: form.get("status"), quote: form.get("quote") }]);
-      $("form-status").textContent = result.ok ? "Recorded." : result.reason;
-    });
+    $("cases").replaceChildren(...CASES.map(({ id, label }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.case = id;
+      const [number, title] = label.split(": ");
+      const strong = document.createElement("strong");
+      strong.textContent = number;
+      button.append(strong, title);
+      button.addEventListener("click", () => this.openCase(id));
+      return button;
+    }));
+    $("sample").addEventListener("click", () => this.showSample());
     $("fake-quote").addEventListener("click", () => {
       this.recordFindings([{ criterion: "C2", status: "Met", quote: "History of severe coronary artery disease" }]);
     });
-    $("send-form").addEventListener("submit", (event) => {
+    $("quote-form").addEventListener("submit", (event) => {
       event.preventDefault();
-      const recommendation = new FormData(event.target).get("recommendation");
+      const form = new FormData(event.target);
+      const result = this.recordFindings([{ criterion: form.get("criterion"), status: "Met", quote: form.get("quote") }]);
+      $("form-status").textContent = result.ok ? "Found in the note and recorded." : result.reason;
+    });
+    $("send").addEventListener("click", () => {
+      const recommendation = this.verdict().state === "approve" ? "approve" : "pend_for_review";
       const args = { recommendation, expectedVersion: this.version };
-      const check = this.checkRecommendation(args);
-      if (check.ok && window.confirm(`Send "${recommendation}" for ${this.caseId}? (Simulated.)`)) {
+      if (this.checkRecommendation(args).ok && window.confirm(`Send "${recommendation.replaceAll("_", " ")}" for ${this.caseId}? (Simulated.)`)) {
         this.sendRecommendation(args);
       }
-      $("send-status").textContent = check.ok ? "" : check.reason;
     });
+    for (const chip of document.querySelectorAll("[data-ask]")) {
+      chip.addEventListener("click", () => {
+        const input = document.querySelector("#ns-input");
+        if (!input) return;
+        input.value = chip.dataset.ask;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+      });
+    }
     this.render();
   }
 }

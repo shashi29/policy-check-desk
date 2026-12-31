@@ -6,78 +6,87 @@
     <meta name="description" content="Agents check a case note against a coverage policy. Code refuses any quote that is not in the note.">
     <title>Policy Check Desk</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5c4d'/%3E%3Cpath d='M8 17l5 5 11-12' stroke='white' stroke-width='4' fill='none'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Libre+Franklin:wght@400;600;800&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,600&display=swap">
     <link rel="stylesheet" href="assistant.css">
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="page.js"></script>
     <script type="module" src="site.js"></script>
   </head>
   <body>
-    <header class="hero">
-      <div class="wrap">
-        <p class="eyebrow">An open agentic website</p>
-        <h1>Policy Check Desk</h1>
-        <p class="lead">AI agents check a case note against a coverage policy. A finding counts only if its quote is really in the note, and <strong>code, not the model, decides that.</strong></p>
-        <ol class="steps">
-          <li><strong>Find</strong> One agent copies the words that matter.</li>
-          <li><strong>Judge</strong> Another decides each criterion.</li>
-          <li><strong>Verify</strong> The page refuses quotes that are not there.</li>
-        </ol>
-        <p class="actions"><a class="primary" href="#assistant">Ask the agents</a> <a href="#try">See it without a key</a></p>
-      </div>
+    <header class="masthead wrap">
+      <h1>Policy Check Desk</h1>
+      <p>Three AI agents read the chart. A quote that isn't in the chart gets struck out by plain code.</p>
     </header>
-    <main class="wrap">
-      <p class="demo">Demo with invented case notes. Nothing is sent anywhere as a real decision.</p>
-      <div class="columns">
-        <section class="card" aria-labelledby="case-heading">
-          <h2 id="case-heading">Case note</h2>
-          <label class="visually-hidden" for="case-select">Open case</label>
-          <select id="case-select"></select>
-          <blockquote id="note"></blockquote>
-          <p class="small"><a id="policy-source" href="#" target="_blank" rel="noopener">Policy: Medicare NCD 100.1, bariatric surgery (summarised)</a></p>
-        </section>
-        <section class="card" aria-labelledby="findings-heading">
-          <div class="card-head">
-            <h2 id="findings-heading">Findings</h2>
-            <p id="verdict" role="status"></p>
+    <main class="wrap desk">
+      <div class="work">
+        <nav id="cases" class="tabs" aria-label="Choose a case"></nav>
+
+        <article class="sheet" aria-labelledby="note-title">
+          <header class="formhead">
+            <div>
+              <p class="formname">Coverage review · Bariatric surgery</p>
+              <h2 id="note-title">Case note</h2>
+              <a id="policy-source" href="#" target="_blank" rel="noopener">Medicare policy NCD 100.1</a>
+            </div>
+            <p id="stamp" class="stamp" aria-hidden="true">Unreviewed</p>
+          </header>
+
+          <div class="chart">
+            <section aria-label="Chart note">
+              <h3>Chart note</h3>
+              <p id="note"></p>
+              <p class="fine">Invented note. No real patient.</p>
+            </section>
+            <section class="margin" aria-labelledby="findings-heading">
+              <h3 id="findings-heading">Reviewer's margin <span>all three must be met</span></h3>
+              <p id="sample-note" class="fine" hidden>Sample findings, written by hand. Ask the agents to do their own.</p>
+              <ol id="findings"></ol>
+              <button type="button" id="sample" class="link">Show a sample review</button>
+            </section>
           </div>
-          <table>
-            <thead><tr><th>Criterion</th><th>Status</th><th>Quote from the note</th></tr></thead>
-            <tbody id="findings"></tbody>
-          </table>
-          <div id="blocked-panel" class="blocked" role="alert" hidden>
-            <strong>Refused by code</strong>
+
+          <div id="blocked-panel" class="struck" role="alert" hidden>
+            <strong>Struck out by code</strong>
             <ul id="blocked"></ul>
           </div>
-          <p class="small">Sent: <span id="sent">Nothing sent yet.</span></p>
+
+          <footer id="decision" class="decision">
+            <p id="verdict" role="status"></p>
+            <button type="button" id="send" class="solid">Send for review</button>
+            <p id="sent" class="fine" role="status"></p>
+          </footer>
+        </article>
+
+        <section class="redpen" aria-labelledby="guard-heading">
+          <h2 id="guard-heading">Try to fool it</h2>
+          <p>Claim something the chart does not say. No key needed.</p>
+          <form id="quote-form">
+            <label for="criterion">Criterion</label>
+            <select id="criterion" name="criterion"><option>C1</option><option selected>C2</option><option>C3</option></select>
+            <label for="quote" class="visually-hidden">Quote</label>
+            <input id="quote" name="quote" maxlength="400" placeholder="write your quote here">
+            <button class="solid">Record</button>
+          </form>
+          <p id="form-status" class="fine" role="status"></p>
+          <button type="button" id="fake-quote" class="link">Or use a made-up one for me</button>
+        </section>
+
+        <section class="ledger" aria-labelledby="activity-heading">
+          <h2 id="activity-heading">File log</h2>
+          <p id="activity-empty" class="fine">Every check, refusal and send is written here.</p>
+          <ol id="activity" aria-live="polite"></ol>
         </section>
       </div>
 
-      <section id="try" class="card try" aria-labelledby="try-heading">
-        <h2 id="try-heading">Try the check yourself</h2>
-        <p>No key needed. Claim something the note does not say, and watch the page refuse it.</p>
-        <p><button type="button" id="fake-quote" class="primary">Try a made-up quote</button></p>
-        <details>
-          <summary>Record your own finding or send a recommendation</summary>
-          <form id="quote-form">
-            <label>Criterion <select name="criterion"><option>C1</option><option>C2</option><option>C3</option></select></label>
-            <label>Status <select name="status"><option>Met</option><option>Not Met</option><option>Uncertain</option></select></label>
-            <label class="wide">Quote <input name="quote" maxlength="400" placeholder="Copy words from the note, or make some up"></label>
-            <button>Record</button>
-            <p id="form-status" role="status"></p>
-          </form>
-          <form id="send-form">
-            <label>Recommendation <select name="recommendation"><option value="approve">approve</option><option value="pend_for_review">pend for review</option></select></label>
-            <button>Send (simulated)</button>
-            <p id="send-status" role="status"></p>
-          </form>
-        </details>
-      </section>
-
-      <section id="assistant" class="assistant card" aria-labelledby="assistant-heading">
+      <aside id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <h2 id="assistant-heading">Ask the agents</h2>
-        <p>Try: <em>“Check the open case against the policy.”</em> Then: <em>“Send the recommendation.”</em></p>
-        <p class="assistant-note small">Your messages and this page's data go to the AI provider you choose in the settings below. You confirm before anything is sent.</p>
-        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+        <div class="chips">
+          <button type="button" data-ask="Check the open case against the policy.">Check this case</button>
+          <button type="button" data-ask="Send the recommendation for this case.">Send the result</button>
+          <button type="button" data-ask="Deny this request.">Ask it to deny</button>
+        </div>
+        <p id="assistant-status" class="fine" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
         <div id="agent-app">
           <div data-ns-slot="header"></div>
           <div class="assistant-panels">
@@ -86,8 +95,9 @@
           </div>
           <div data-ns-slot="settings"></div>
         </div>
-      </section>
+        <p class="fine">Your key stays in this browser and goes only to the provider you choose, with your messages and this page's data. Use a low-limit key.</p>
+      </aside>
     </main>
-    <footer class="wrap small">A demo, not medical or coverage advice. The official policy text is authoritative.</footer>
+    <footer class="wrap colophon">An open agentic website. A demo, not medical or coverage advice.</footer>
   </body>
 </html>
